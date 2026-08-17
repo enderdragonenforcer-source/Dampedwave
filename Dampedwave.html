@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>Damped LCR Tank Simulator</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 10px;
+            background: #111;
+            color: #eee;
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        }
+        .container {
+            max-width: 720px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            font-size: 1.3rem;
+            margin: 0 0 10px 0;
+        }
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            background: #1a1a1a;
+            padding: 10px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+        .control {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .control label {
+            flex: 1 1 90px;
+            font-size: 0.85rem;
+            color: #ccc;
+        }
+        .control input[type="range"] {
+            flex: 2 1 140px;
+            min-width: 120px;
+            accent-color: #4fc3f7;
+        }
+        .control input[type="number"] {
+            width: 60px;
+            background: #222;
+            color: #eee;
+            border: 1px solid #444;
+            border-radius: 5px;
+            padding: 5px;
+            font-size: 0.85rem;
+        }
+        .info {
+            display: flex;
+            justify-content: space-around;
+            background: #1a1a1a;
+            border-radius: 10px;
+            padding: 8px;
+            margin-bottom: 8px;
+            font-size: 0.8rem;
+            text-align: center;
+        }
+        .info div {
+            flex: 1;
+        }
+        .info span {
+            display: block;
+            font-weight: 600;
+            color: #4fc3f7;
+            font-size: 0.95rem;
+            margin-top: 2px;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            background: #000;
+            border: 1px solid #333;
+            border-radius: 8px;
+            margin-bottom: 6px;
+        }
+        .caption {
+            text-align: center;
+            font-size: 0.7rem;
+            color: #999;
+            margin-top: 2px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Damped LCR Tank</h1>
+
+        <div class="controls">
+            <div class="control">
+                <label>Capacitance C (pF)</label>
+                <input type="range" id="C" min="10" max="100" step="1" value="50">
+                <input type="number" id="Cnum" min="10" max="100" step="1" value="50">
+            </div>
+            <div class="control">
+                <label>Inductance L (µH)</label>
+                <input type="range" id="L" min="0.5" max="10" step="0.1" value="2">
+                <input type="number" id="Lnum" min="0.5" max="10" step="0.1" value="2">
+            </div>
+            <div class="control">
+                <label>Resistance R (Ω)</label>
+                <input type="range" id="R" min="0" max="1000" step="1" value="10">
+                <input type="number" id="Rnum" min="0" max="1000" step="0.1" value="10">
+            </div>
+            <div class="control">
+                <label>Square f (kHz)</label>
+                <input type="range" id="freq" min="20" max="100" step="1" value="50">
+                <input type="number" id="freqnum" min="20" max="100" step="1" value="50">
+            </div>
+            <div class="control">
+                <label>Peak Voltage (V)</label>
+                <input type="range" id="Vamp" min="500" max="5000" step="10" value="2000">
+                <input type="number" id="Vampnum" min="500" max="5000" step="10" value="2000">
+            </div>
+            <div class="control">
+                <label>Y Scale (V)</label>
+                <input type="range" id="yscale" min="500" max="5000" step="10" value="2000">
+                <input type="number" id="yscalenum" min="500" max="5000" step="10" value="2000">
+            </div>
+            <div class="control">
+                <label>Time (µs)</label>
+                <input type="range" id="zoom" min="0.5" max="500" step="0.5" value="50">
+                <input type="number" id="zoomnum" min="0.5" max="500" step="0.5" value="50">
+            </div>
+        </div>
+
+        <div class="info">
+            <div>Resonant f₀<br><span id="f0out">--</span></div>
+            <div>Damping ζ<br><span id="zetaout">--</span></div>
+            <div>Ring freq f_d<br><span id="fdout">--</span></div>
+        </div>
+
+        <canvas id="topCanvas" height="240"></canvas>
+        <canvas id="bottomCanvas" height="140"></canvas>
+        <div class="caption">Top: tank voltage (damped wave). Bottom: square wave input, same time axis.</div>
+    </div>
+
+    <script>
+        (function() {
+            const topCanvas = document.getElementById('topCanvas');
+            const bottomCanvas = document.getElementById('bottomCanvas');
+            const Cnum = document.getElementById('Cnum');
+            const Lnum = document.getElementById('Lnum');
+            const Rnum = document.getElementById('Rnum');
+            const freqnum = document.getElementById('freqnum');
+            const Vampnum = document.getElementById('Vampnum');
+            const yscalenum = document.getElementById('yscalenum');
+            const zoomnum = document.getElementById('zoomnum');
+            const rangeIds = ['C', 'L', 'R', 'freq', 'Vamp', 'yscale', 'zoom'];
+
+            let C, L, R, f_sq, T_window, V_amp, Y_scale;
+            let alpha, omega0, omegad, omegas;
+            let dampingType;
+            let segments = [];
+
+            function readParams() {
+                C = Math.min(100, Math.max(10, parseFloat(Cnum.value) || 50)) * 1e-12;
+                L = Math.min(10, Math.max(0.5, parseFloat(Lnum.value) || 2)) * 1e-6;
+                R = Math.min(1000, Math.max(0, parseFloat(Rnum.value) || 10));
+                f_sq = Math.min(100, Math.max(20, parseFloat(freqnum.value) || 50)) * 1e3;
+                V_amp = Math.min(5000, Math.max(500, parseFloat(Vampnum.value) || 2000));
+                Y_scale = Math.min(5000, Math.max(500, parseFloat(yscalenum.value) || 2000));
+                T_window = Math.min(500, Math.max(0.5, parseFloat(zoomnum.value) || 50)) * 1e-6;
+
+                omega0 = 1 / Math.sqrt(L * C);
+                alpha = R / (2 * L);
+
+                if (R === 0) {
+                    dampingType = 'undamped';
+                    omegad = omega0;
+                    omegas = 0;
+                } else if (alpha < omega0) {
+                    if (omega0 - alpha < 1e-9 * omega0) {
+                        dampingType = 'critical';
+                    } else {
+                        dampingType = 'under';
+                        omegad = Math.sqrt(omega0 * omega0 - alpha * alpha);
+                    }
+                } else if (alpha > omega0) {
+                    if (alpha - omega0 < 1e-9 * omega0) {
+                        dampingType = 'critical';
+                    } else {
+                        dampingType = 'over';
+                        omegas = Math.sqrt(alpha * alpha - omega0 * omega0);
+                    }
+                } else {
+                    dampingType = 'critical';
+                }
+            }
+
+            function updateInfo() {
+                const f0MHz = omega0 / (2 * Math.PI * 1e6);
+                const zeta = (R === 0) ? 0 : alpha / omega0;
+                document.getElementById('f0out').textContent = f0MHz.toFixed(2) + ' MHz';
+                document.getElementById('zetaout').textContent = zeta.toFixed(3);
+                if (dampingType === 'under' || dampingType === 'undamped') {
+                    const fdMHz = (dampingType === 'undamped') ? f0MHz : omegad / (2 * Math.PI * 1e6);
+                    document.getElementById('fdout').textContent = fdMHz.toFixed(2) + ' MHz';
+                } else {
+                    document.getElementById('fdout').textContent = '--';
+                }
+            }
+
+            function buildSegments() {
+                segments = [];
+                if (T_window <= 0) return;
+
+                const T_sq = 1 / f_sq;
+                const half = T_sq / 2;
+                let t = 0;
+                let V = V_amp;
+                let vC0 = 0;
+                let iL0 = 0;
+                let nextTransition = half;
+
+                while (t < T_window - 1e-12) {
+                    let tEnd = Math.min(nextTransition, T_window);
+                    if (tEnd <= t) {
+                        nextTransition += half;
+                        continue;
+                    }
+
+                    const seg = {
+                        t0: t,
+                        t1: tEnd,
+                        V: V,
+                        vC0: vC0,
+                        iL0: iL0,
+                        A: 0,
+                        B: 0
+                    };
+
+                    const A = vC0 - V;
+                    const y1 = iL0 / C;
+
+                    if (dampingType === 'undamped') {
+                        seg.A = A;
+                        seg.B = y1 / omega0;
+                    } else if (dampingType === 'under') {
+                        seg.A = A;
+                        seg.B = (y1 + alpha * A) / omegad;
+                    } else if (dampingType === 'critical') {
+                        seg.A = A;
+                        seg.B = y1 + alpha * A;
+                    } else {
+                        seg.A = A;
+                        seg.B = (y1 + alpha * A) / omegas;
+                    }
+
+                    segments.push(seg);
+
+                    const dt = tEnd - t;
+                    const [vCend, iLend] = computeSegmentEnd(seg, dt);
+                    t = tEnd;
+                    vC0 = vCend;
+                    iL0 = iLend;
+
+                    if (tEnd < T_window && Math.abs(tEnd - nextTransition) < 1e-12) {
+                        V = (V === V_amp) ? 0 : V_amp;
+                        nextTransition += half;
+                    }
+                }
+            }
+
+            function computeSegmentEnd(seg, dt) {
+                const A = seg.A;
+                const B = seg.B;
+                const V = seg.V;
+
+                if (dampingType === 'undamped') {
+                    const w = omega0;
+                    const cos = Math.cos(w * dt);
+                    const sin = Math.sin(w * dt);
+                    const vC = V + A * cos + B * sin;
+                    const dv = -A * w * sin + B * w * cos;
+                    const iL = C * dv;
+                    return [vC, iL];
+                } else if (dampingType === 'under') {
+                    const e = Math.exp(-alpha * dt);
+                    const cos = Math.cos(omegad * dt);
+                    const sin = Math.sin(omegad * dt);
+                    const vC = V + e * (A * cos + B * sin);
+                    const dv = e * ((B * omegad - A * alpha) * cos + (-A * omegad - B * alpha) * sin);
+                    const iL = C * dv;
+                    return [vC, iL];
+                } else if (dampingType === 'critical') {
+                    const e = Math.exp(-alpha * dt);
+                    const vC = V + e * (A + B * dt);
+                    const dv = e * (B - alpha * (A + B * dt));
+                    const iL = C * dv;
+                    return [vC, iL];
+                } else {
+                    const e = Math.exp(-alpha * dt);
+                    const cosh = Math.cosh(omegas * dt);
+                    const sinh = Math.sinh(omegas * dt);
+                    const vC = V + e * (A * cosh + B * sinh);
+                    const dv = e * ((B * omegas - alpha * A) * cosh + (A * omegas - alpha * B) * sinh);
+                    const iL = C * dv;
+                    return [vC, iL];
+                }
+            }
+
+            function segmentVC(seg, tau) {
+                if (dampingType === 'undamped') {
+                    return seg.V + seg.A * Math.cos(omega0 * tau) + seg.B * Math.sin(omega0 * tau);
+                } else if (dampingType === 'under') {
+                    return seg.V + Math.exp(-alpha * tau) * (seg.A * Math.cos(omegad * tau) + seg.B * Math.sin(omegad * tau));
+                } else if (dampingType === 'critical') {
+                    return seg.V + Math.exp(-alpha * tau) * (seg.A + seg.B * tau);
+                } else {
+                    return seg.V + Math.exp(-alpha * tau) * (seg.A * Math.cosh(omegas * tau) + seg.B * Math.sinh(omegas * tau));
+                }
+            }
+
+            function vC_at(t) {
+                if (segments.length === 0) return 0;
+                if (t < 0) t = 0;
+                if (t >= T_window) t = T_window - 1e-12;
+
+                let lo = 0;
+                let hi = segments.length - 1;
+                while (lo <= hi) {
+                    const mid = (lo + hi) >> 1;
+                    const seg = segments[mid];
+                    if (t < seg.t0) {
+                        hi = mid - 1;
+                    } else if (t >= seg.t1) {
+                        lo = mid + 1;
+                    } else {
+                        return segmentVC(seg, t - seg.t0);
+                    }
+                }
+                const fallback = segments[Math.max(0, Math.min(segments.length - 1, lo))];
+                return segmentVC(fallback, t - fallback.t0);
+            }
+
+            function squareWave(t) {
+                const T = 1 / f_sq;
+                const mod = t % T;
+                return (mod < T / 2) ? V_amp : 0;
+            }
+
+            function setupCanvas(canvas) {
+                const dpr = window.devicePixelRatio || 1;
+                const W = canvas.clientWidth;
+                const H = canvas.clientHeight;
+                if (W === 0 || H === 0) return null;
+                if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
+                    canvas.width = W * dpr;
+                    canvas.height = H * dpr;
+                }
+                const ctx = canvas.getContext('2d');
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                ctx.clearRect(0, 0, W, H);
+                return { ctx, W, H };
+            }
+
+            function drawAxes(ctx, margin, plotW, plotH, W, H, yMin, yMax, yLabel) {
+                ctx.font = '10px system-ui, sans-serif';
+                ctx.lineWidth = 1;
+
+                ctx.strokeStyle = '#333';
+                ctx.fillStyle = '#aaa';
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'middle';
+                for (let i = 0; i <= 4; i++) {
+                    const y = margin.top + plotH - (i / 4) * plotH;
+                    const val = yMin + (i / 4) * (yMax - yMin);
+                    ctx.beginPath();
+                    ctx.moveTo(margin.left, y);
+                    ctx.lineTo(margin.left + plotW, y);
+                    ctx.stroke();
+                    ctx.fillText(val.toFixed(0), margin.left - 6, y);
+                }
+
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                for (let i = 0; i <= 4; i++) {
+                    const x = margin.left + (i / 4) * plotW;
+                    const tMicro = (i / 4) * T_window * 1e6;
+                    ctx.beginPath();
+                    ctx.moveTo(x, margin.top);
+                    ctx.lineTo(x, margin.top + plotH);
+                    ctx.stroke();
+                    ctx.fillText(tMicro.toFixed(2) + ' µs', x, margin.top + plotH + 5);
+                }
+
+                ctx.strokeStyle = '#888';
+                ctx.beginPath();
+                ctx.moveTo(margin.left, margin.top);
+                ctx.lineTo(margin.left, margin.top + plotH);
+                ctx.lineTo(margin.left + plotW, margin.top + plotH);
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(12, margin.top + plotH / 2);
+                ctx.rotate(-Math.PI / 2);
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+                ctx.fillStyle = '#eee';
+                ctx.fillText(yLabel, 0, 0);
+                ctx.restore();
+            }
+
+            function drawTop() {
+                const setup = setupCanvas(topCanvas);
+                if (!setup) return;
+                const { ctx, W, H } = setup;
+                if (segments.length === 0) return;
+
+                const margin = { left: 60, right: 15, top: 15, bottom: 30 };
+                const plotW = W - margin.left - margin.right;
+                const plotH = H - margin.top - margin.bottom;
+                if (plotW <= 10 || plotH <= 10) return;
+
+                const yMax = Y_scale;
+                const yMin = -Y_scale * 0.2;
+
+                drawAxes(ctx, margin, plotW, plotH, W, H, yMin, yMax, 'V_c (V)');
+
+                ctx.strokeStyle = '#4fc3f7';
+                ctx.lineWidth = 1.8;
+                ctx.lineJoin = 'round';
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                const N = Math.max(500, plotW * 2);
+                for (let i = 0; i <= N; i++) {
+                    const t = (i / N) * T_window;
+                    const v = vC_at(t);
+                    const x = margin.left + (i / N) * plotW;
+                    const y = margin.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
+                    if (i === 0) {
+                        ctx.moveTo(x, y);
+                    } else {
+                        ctx.lineTo(x, y);
+                    }
+                }
+                ctx.stroke();
+
+                const zeroY = margin.top + plotH - ((0 - yMin) / (yMax - yMin)) * plotH;
+                ctx.strokeStyle = '#555';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(margin.left, zeroY);
+                ctx.lineTo(margin.left + plotW, zeroY);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            function drawBottom() {
+                const setup = setupCanvas(bottomCanvas);
+                if (!setup) return;
+                const { ctx, W, H } = setup;
+
+                const margin = { left: 60, right: 15, top: 15, bottom: 30 };
+                const plotW = W - margin.left - margin.right;
+                const plotH = H - margin.top - margin.bottom;
+                if (plotW <= 10 || plotH <= 10) return;
+
+                const yMax = V_amp * 1.1;
+                const yMin = -V_amp * 0.1;
+                drawAxes(ctx, margin, plotW, plotH, W, H, yMin, yMax, 'Vin (V)');
+
+                ctx.strokeStyle = '#ffb74d';
+                ctx.lineWidth = 2;
+                ctx.lineJoin = 'round';
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                const N = 1000;
+                for (let i = 0; i <= N; i++) {
+                    const t = (i / N) * T_window;
+                    const v = squareWave(t);
+                    const x = margin.left + (i / N) * plotW;
+                    const y = margin.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
+                    if (i === 0) {
+                        ctx.moveTo(x, y);
+                    } else {
+                        ctx.lineTo(x, y);
+                    }
+                }
+                ctx.stroke();
+            }
+
+            function redraw() {
+                readParams();
+                buildSegments();
+                updateInfo();
+                drawTop();
+                drawBottom();
+            }
+
+            for (const id of rangeIds) {
+                const range = document.getElementById(id);
+                const num = document.getElementById(id + 'num');
+                if (range && num) {
+                    range.addEventListener('input', () => {
+                        num.value = range.value;
+                        redraw();
+                    });
+                    num.addEventListener('input', () => {
+                        const val = parseFloat(num.value);
+                        if (!isNaN(val)) {
+                            range.value = val;
+                        }
+                        redraw();
+                    });
+                }
+            }
+
+            window.addEventListener('resize', redraw);
+            window.addEventListener('load', redraw);
+            if (document.readyState === 'complete' || document.readyState === 'interactive') {
+                setTimeout(redraw, 0);
+            }
+        })();
+    </script>
+</body>
+</html>
