@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Damped Tank · Cycles per τ</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js">
+    </script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            background: #0b0e14;
+            font-family: 'Segoe UI', 'Courier New', monospace;
+            color: #c8d6e5;
+            padding: 12px;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+        .container {
+            max-width: 1050px;
+            width: 100%;
+            background: #141a24;
+            border-radius: 20px;
+            padding: 20px 18px 30px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.7);
+            border: 1px solid #2a3645;
+        }
+        h1 {
+            font-weight: 300;
+            font-size: 22px;
+            letter-spacing: 1px;
+            color: #6fe6d0;
+            text-shadow: 0 0 12px rgba(0, 255, 200, 0.2);
+            margin-bottom: 2px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        h1 small {
+            font-size: 13px;
+            color: #6a7f9a;
+            font-weight: 300;
+        }
+        .subtitle {
+            color: #5a6f8a;
+            border-bottom: 1px solid #1f2a36;
+            padding-bottom: 10px;
+            margin-bottom: 16px;
+            font-size: 12px;
+            letter-spacing: 0.5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .subtitle .toggle-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            color: #8fa0b9;
+            cursor: pointer;
+        }
+        .subtitle .toggle-wrap input[type="checkbox"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 36px;
+            height: 20px;
+            border-radius: 12px;
+            background: #1f2a36;
+            border: 1px solid #2a3645;
+            cursor: pointer;
+            position: relative;
+            transition: 0.2s;
+            flex-shrink: 0;
+        }
+        .subtitle .toggle-wrap input[type="checkbox"]:checked {
+            background: #6fe6d0;
+            border-color: #6fe6d0;
+        }
+        .subtitle .toggle-wrap input[type="checkbox"]::before {
+            content: '';
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            background: #c8d6e5;
+            border-radius: 50%;
+            top: 2px;
+            left: 2px;
+            transition: 0.2s;
+        }
+        .subtitle .toggle-wrap input[type="checkbox"]:checked::before {
+            left: 18px;
+            background: #0b0e14;
+        }
+        .note-line {
+            font-size: 11px;
+            color: #8fa0b9;
+            margin-top: 4px;
+            padding-left: 4px;
+        }
+        .note-line strong {
+            color: #c8d6e5;
+            font-weight: 500;
+        }
+        .grid-controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 10px 12px;
+            background: #10171f;
+            padding: 14px 16px;
+            border-radius: 14px;
+            border: 1px solid #1f2a36;
+            margin-bottom: 16px;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .control-group label {
+            font-size: 10px;
+            font-weight: 500;
+            color: #8fa0b9;
+            text-transform: uppercase;
+            display: flex;
+            justify-content: space-between;
+        }
+        .control-group label span {
+            color: #6fe6d0;
+            font-weight: 600;
+            background: #1a2533;
+            padding: 0 8px;
+            border-radius: 10px;
+            font-size: 11px;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 5px;
+            border-radius: 4px;
+            background: #1f2a36;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #6fe6d0;
+            cursor: pointer;
+            box-shadow: 0 0 12px rgba(0, 255, 200, 0.2);
+            border: 2px solid #0b0e14;
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #6fe6d0;
+            cursor: pointer;
+            border: 2px solid #0b0e14;
+        }
+        .separator {
+            border: none;
+            border-top: 1px dashed #1f2a36;
+            margin: 18px 0 16px;
+        }
+        .results-panel {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+            gap: 6px;
+            background: #0d131c;
+            padding: 10px 14px;
+            border-radius: 12px;
+            border: 1px solid #1f2a36;
+            margin-bottom: 16px;
+        }
+        .result-item {
+            text-align: center;
+        }
+        .result-item .label {
+            font-size: 9px;
+            text-transform: uppercase;
+            color: #5a6f8a;
+            letter-spacing: 0.3px;
+        }
+        .result-item .value {
+            font-size: 16px;
+            font-weight: 500;
+            color: #e8f0f8;
+            font-family: 'Courier New', monospace;
+            line-height: 1.3;
+        }
+        .result-item .value .unit {
+            font-size: 11px;
+            color: #6a7f9a;
+            margin-left: 2px;
+        }
+        .result-item.highlight .value {
+            color: #f7c948;
+        }
+        .result-item.var-item .value {
+            color: #ff8c5a;
+        }
+        .result-item.power-item .value {
+            color: #f7a84b;
+        }
+        .result-item.power-tank .value {
+            color: #6fe6d0;
+        }
+        .result-item.cycles-item .value {
+            color: #8cf0dd;
+        }
+        .chart-wrapper {
+            background: #0d131c;
+            border-radius: 14px;
+            padding: 12px 12px 4px;
+            border: 1px solid #1f2a36;
+            margin-bottom: 14px;
+        }
+        .chart-wrapper:last-child {
+            margin-bottom: 0;
+        }
+        .chart-title {
+            color: #8fa0b9;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-bottom: 4px;
+            padding-left: 4px;
+        }
+        .chart-canvas-wrap {
+            position: relative;
+            width: 100%;
+            height: 220px;
+            min-height: 180px;
+        }
+        .chart-canvas-wrap canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+        }
+        .status-msg {
+            margin-top: 6px;
+            padding: 4px 12px;
+            border-radius: 30px;
+            background: #1f1a24;
+            border-left: 4px solid #f7c948;
+            color: #d4c9a8;
+            font-size: 11px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .status-msg .warn {
+            color: #f7c948;
+        }
+        .status-msg .ok {
+            color: #6fe6d0;
+        }
+        .forced-controls {
+            background: #0d131c;
+            border-radius: 12px;
+            padding: 10px 14px;
+            border: 1px solid #1f2a36;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 10px 16px;
+            margin-bottom: 14px;
+        }
+        .forced-controls .info-badge {
+            font-size: 12px;
+            color: #8fa0b9;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .forced-controls .info-badge strong {
+            color: #e8f0f8;
+            font-weight: 400;
+        }
+        .error-msg {
+            background: #2a1a1a;
+            border: 1px solid #c84a4a;
+            border-radius: 10px;
+            padding: 12px;
+            color: #f7a8a8;
+            text-align: center;
+            margin: 10px 0;
+            font-size: 14px;
+        }
+        @media (max-width: 600px) {
+            .container { padding: 12px 8px; }
+            .grid-controls { grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; }
+            .results-panel { grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+            .forced-controls { grid-template-columns: 1fr; }
+            h1 { font-size: 18px; }
+            .chart-canvas-wrap { height: 180px; }
+            .subtitle { flex-direction: column; align-items: flex-start; gap: 4px; }
+        }
+        @media (max-width: 400px) {
+            .results-panel { grid-template-columns: 1fr 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container" id="appContainer">
+        <h1>
+            ⚡ Tank + Load · 1 Hz Repetition
+            <small>cycles per time constant</small>
+        </h1>
+        <div class="subtitle">
+            <span>Average real power (W) over 1‑s period. Forced frequency = f<sub>d</sub>.</span>
+            <label class="toggle-wrap">
+                <span>Scientific notation</span>
+                <input type="checkbox" id="sciToggle">
+            </label>
+        </div>
+        <div class="note-line">
+            <strong>τ = 2L/R</strong> (independent of C) &nbsp;·&nbsp; <strong>Cycles per τ</strong> = f<sub>d</sub> · τ &nbsp;·&nbsp; adjust <strong>L</strong> or <strong>R</strong> to change τ.
+        </div>
+
+        <!-- Tank Controls -->
+        <div class="grid-controls">
+            <div class="control-group">
+                <label>L <span id="lVal">10</span> µH</label>
+                <input type="range" id="lSlider" min="1" max="100" value="10" step="1">
+            </div>
+            <div class="control-group">
+                <label>C <span id="cVal">50</span> pF</label>
+                <input type="range" id="cSlider" min="5" max="100" value="50" step="1">
+            </div>
+            <div class="control-group">
+                <label>Tank R <span id="rVal">1.0</span> Ω</label>
+                <input type="range" id="rSlider" min="1" max="100" value="10" step="1">
+            </div>
+            <div class="control-group">
+                <label>V₀ <span id="vVal">10</span> V</label>
+                <input type="range" id="vSlider" min="1" max="10000" value="10" step="1">
+            </div>
+        </div>
+
+        <!-- Results Panel (added Cycles per τ) -->
+        <div class="results-panel" id="resultsPanel">
+            <div class="result-item">
+                <div class="label">f<sub>d</sub></div>
+                <div class="value" id="freqDisplay">-- <span class="unit">MHz</span></div>
+            </div>
+            <div class="result-item">
+                <div class="label">α (damping)</div>
+                <div class="value" id="alphaDisplay">-- <span class="unit">1/s</span></div>
+            </div>
+            <div class="result-item">
+                <div class="label">Time Const τ</div>
+                <div class="value" id="tauDisplay">-- <span class="unit">s</span></div>
+            </div>
+            <div class="result-item cycles-item">
+                <div class="label">Cycles per τ</div>
+                <div class="value" id="cyclesPerTau">--</div>
+            </div>
+            <div class="result-item">
+                <div class="label">Q Factor</div>
+                <div class="value" id="qDisplay">--</div>
+            </div>
+            <div class="result-item var-item">
+                <div class="label">Initial VAR</div>
+                <div class="value" id="varDisplay">-- <span class="unit">VAR</span></div>
+            </div>
+            <div class="result-item power-tank highlight">
+                <div class="label">⌀ Avg Power (Tank R)</div>
+                <div class="value" id="avgTankPower">-- <span class="unit">W</span></div>
+            </div>
+        </div>
+
+        <!-- Chart 1 -->
+        <div class="chart-wrapper">
+            <div class="chart-title">❶ Tank: Full Damped Wave · Voltage &amp; VAR Envelope</div>
+            <div class="chart-canvas-wrap">
+                <canvas id="varChart"></canvas>
+            </div>
+            <div id="statusMsg" class="status-msg">
+                <span class="ok">●</span> Underdamped — full decay shown.
+            </div>
+        </div>
+
+        <hr class="separator">
+
+        <!-- Forced Load Controls -->
+        <div class="forced-controls">
+            <div class="control-group">
+                <label>Load R <span id="rLoadVal">50</span> Ω</label>
+                <input type="range" id="rLoadSlider" min="1" max="1000" value="50" step="1">
+            </div>
+            <div class="info-badge">
+                ⏵ Forced frequency = <strong id="forcedFreqDisplay">--</strong> MHz (locked to f<sub>d</sub>)
+            </div>
+        </div>
+
+        <!-- Load Results -->
+        <div class="results-panel" id="powerResultsPanel">
+            <div class="result-item power-item highlight">
+                <div class="label">⌀ Avg Power (Load)</div>
+                <div class="value" id="avgLoadPower">-- <span class="unit">W</span></div>
+            </div>
+            <div class="result-item power-item">
+                <div class="label">Initial Peak Power</div>
+                <div class="value" id="peakLoadPower">-- <span class="unit">W</span></div>
+            </div>
+        </div>
+
+        <!-- Chart 2 -->
+        <div class="chart-wrapper">
+            <div class="chart-title">❷ Load: Instantaneous Power · Average over 1s</div>
+            <div class="chart-canvas-wrap">
+                <canvas id="powerChart"></canvas>
+            </div>
+            <div id="powerStatus" class="status-msg" style="border-left-color: #f7a84b;">
+                <span class="ok">⏵</span> Orange: instant · Yellow dashed: calculated average.
+            </div>
+        </div>
+
+        <div id="chartError" class="error-msg" style="display:none;">
+            ⚠️ Chart library failed to load. Please check your internet connection or reload.
+        </div>
+    </div>
+
+    <script>
+        if (typeof Chart === 'undefined') {
+            document.getElementById('chartError').style.display = 'block';
+            document.getElementById('appContainer').style.opacity = '0.6';
+            throw new Error('Chart.js not loaded');
+        }
+
+        (function() {
+            // DOM refs
+            const lSlider = document.getElementById('lSlider');
+            const cSlider = document.getElementById('cSlider');
+            const rSlider = document.getElementById('rSlider');
+            const vSlider = document.getElementById('vSlider');
+            const rLoadSlider = document.getElementById('rLoadSlider');
+            const sciToggle = document.getElementById('sciToggle');
+
+            const lVal = document.getElementById('lVal');
+            const cVal = document.getElementById('cVal');
+            const rVal = document.getElementById('rVal');
+            const vVal = document.getElementById('vVal');
+            const rLoadVal = document.getElementById('rLoadVal');
+
+            const freqDisplay = document.getElementById('freqDisplay');
+            const alphaDisplay = document.getElementById('alphaDisplay');
+            const tauDisplay = document.getElementById('tauDisplay');
+            const cyclesPerTauDisplay = document.getElementById('cyclesPerTau');
+            const qDisplay = document.getElementById('qDisplay');
+            const varDisplay = document.getElementById('varDisplay');
+            const avgTankPower = document.getElementById('avgTankPower');
+            const avgLoadPower = document.getElementById('avgLoadPower');
+            const peakLoadPower = document.getElementById('peakLoadPower');
+            const forcedFreqDisplay = document.getElementById('forcedFreqDisplay');
+            const statusMsg = document.getElementById('statusMsg');
+
+            let chart1 = null;
+            let chart2 = null;
+
+            let raw = {
+                freq: 0,
+                alpha: 0,
+                tau: 0,
+                Q: 0,
+                VAR: 0,
+                avgTank: 0,
+                avgLoad: 0,
+                peakLoad: 0,
+                forcedFreq: 0,
+                cyclesPerTau: 0,
+                isUnderdamped: false
+            };
+
+            function formatNum(val, unit, digits) {
+                if (!isFinite(val) || isNaN(val)) val = 0;
+                const sci = sciToggle.checked;
+                let numStr;
+                if (sci) {
+                    numStr = val.toExponential(digits || 5);
+                } else {
+                    const absVal = Math.abs(val);
+                    let fixed = 6;
+                    if (absVal >= 1000) fixed = 4;
+                    else if (absVal >= 1) fixed = 6;
+                    else if (absVal >= 0.01) fixed = 8;
+                    else if (absVal >= 0.0001) fixed = 10;
+                    else if (absVal >= 1e-9) fixed = 12;
+                    else fixed = 14;
+                    numStr = val.toFixed(fixed);
+                }
+                return `<span class="num">${numStr}</span> <span class="unit">${unit}</span>`;
+            }
+
+            function formatTau(val) {
+                if (!isFinite(val) || isNaN(val) || val === Infinity) return '∞';
+                const tau_us = val * 1e6;
+                let numStr;
+                const sci = sciToggle.checked;
+                if (sci) {
+                    numStr = tau_us.toExponential(4);
+                } else {
+                    if (tau_us >= 1e6) {
+                        numStr = tau_us.toFixed(1);
+                    } else if (tau_us >= 1000) {
+                        numStr = tau_us.toFixed(1);
+                    } else if (tau_us >= 1) {
+                        numStr = tau_us.toFixed(2);
+                    } else if (tau_us >= 0.01) {
+                        numStr = tau_us.toFixed(4);
+                    } else {
+                        numStr = tau_us.toExponential(4);
+                    }
+                }
+                return `${numStr} µs`;
+            }
+
+            function formatCycles(val) {
+                if (!isFinite(val) || isNaN(val) || val === Infinity || val === 0) return '—';
+                const sci = sciToggle.checked;
+                let numStr;
+                if (sci) {
+                    numStr = val.toExponential(4);
+                } else {
+                    if (val >= 1000) {
+                        numStr = val.toFixed(1);
+                    } else if (val >= 100) {
+                        numStr = val.toFixed(2);
+                    } else if (val >= 1) {
+                        numStr = val.toFixed(3);
+                    } else {
+                        numStr = val.toExponential(4);
+                    }
+                }
+                return numStr;
+            }
+
+            function updateDisplay() {
+                freqDisplay.innerHTML = (raw.isUnderdamped) ?
+                    formatNum(raw.freq, 'MHz', 4) :
+                    `— <span class="unit">(DC)</span>`;
+                alphaDisplay.innerHTML = formatNum(raw.alpha, '1/s', 3);
+                tauDisplay.innerHTML = (raw.isUnderdamped || raw.alpha > 0) ?
+                    formatTau(raw.tau) :
+                    '∞';
+                cyclesPerTauDisplay.textContent = (raw.isUnderdamped && raw.tau > 0 && raw.tau !== Infinity) ?
+                    formatCycles(raw.cyclesPerTau) :
+                    '—';
+                qDisplay.textContent = raw.Q.toFixed(2);
+                varDisplay.innerHTML = (raw.isUnderdamped) ?
+                    formatNum(raw.VAR, 'VAR', 5) :
+                    `0 <span class="unit">VAR</span>`;
+                avgTankPower.innerHTML = formatNum(raw.avgTank, 'W', 4);
+                avgLoadPower.innerHTML = formatNum(raw.avgLoad, 'W', 4);
+                peakLoadPower.innerHTML = formatNum(raw.peakLoad, 'W', 4);
+                forcedFreqDisplay.textContent = (raw.isUnderdamped) ? raw.freq.toFixed(4) : '— (overdamped)';
+            }
+
+            function getValues() {
+                const L_uH = parseFloat(lSlider.value);
+                const C_pF = parseFloat(cSlider.value);
+                const R_raw = parseFloat(rSlider.value);
+                const R_ohms = R_raw / 10;
+                const V0 = parseFloat(vSlider.value);
+                const R_load = parseFloat(rLoadSlider.value);
+
+                lVal.textContent = L_uH;
+                cVal.textContent = C_pF;
+                rVal.textContent = R_ohms.toFixed(1);
+                vVal.textContent = V0;
+                rLoadVal.textContent = R_load;
+
+                return { L_uH, C_pF, R_ohms, V0, R_load };
+            }
+
+            // Plugin to draw τ on chart
+            function createTauPlugin(color) {
+                return {
+                    id: 'tauPlugin',
+                    afterDraw: function(chart) {
+                        const ctx = chart.ctx;
+                        const chartArea = chart.chartArea;
+                        if (!chartArea) return;
+
+                        let tau = raw.tau;
+                        if (!isFinite(tau) || tau === Infinity || tau === 0) {
+                            // if alpha=0 (undamped) → τ = ∞
+                            if (raw.alpha === 0) {
+                                tau = Infinity;
+                            } else {
+                                return;
+                            }
+                        }
+
+                        let label;
+                        if (!isFinite(tau) || tau === Infinity) {
+                            label = 'τ = ∞';
+                        } else {
+                            const tau_us = tau * 1e6;
+                            let numStr;
+                            const sci = sciToggle.checked;
+                            if (sci) {
+                                numStr = tau_us.toExponential(3);
+                            } else {
+                                if (tau_us >= 1e6) {
+                                    numStr = tau_us.toFixed(1);
+                                } else if (tau_us >= 1000) {
+                                    numStr = tau_us.toFixed(1);
+                                } else if (tau_us >= 1) {
+                                    numStr = tau_us.toFixed(2);
+                                } else if (tau_us >= 0.01) {
+                                    numStr = tau_us.toFixed(4);
+                                } else {
+                                    numStr = tau_us.toExponential(3);
+                                }
+                            }
+                            label = `τ = ${numStr} µs`;
+                        }
+
+                        ctx.save();
+                        ctx.font = 'bold 14px "Courier New", monospace';
+                        const metrics = ctx.measureText(label);
+                        const pad = 10;
+                        const w = metrics.width + pad * 2;
+                        const h = 26 + pad * 2;
+                        const x = chartArea.right - 12;
+                        const y = chartArea.top + 10;
+
+                        ctx.shadowColor = 'rgba(0,0,0,0.6)';
+                        ctx.shadowBlur = 12;
+                        ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+                        const rx = x - w - 4;
+                        const ry = y - 4;
+                        const rw = w + 8;
+                        const rh = h + 8;
+                        const radius = 8;
+                        ctx.beginPath();
+                        ctx.moveTo(rx + radius, ry);
+                        ctx.lineTo(rx + rw - radius, ry);
+                        ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + radius);
+                        ctx.lineTo(rx + rw, ry + rh - radius);
+                        ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - radius, ry + rh);
+                        ctx.lineTo(rx + radius, ry + rh);
+                        ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - radius);
+                        ctx.lineTo(rx, ry + radius);
+                        ctx.quadraticCurveTo(rx, ry, rx + radius, ry);
+                        ctx.closePath();
+                        ctx.fill();
+
+                        ctx.shadowBlur = 0;
+                        ctx.fillStyle = color || '#f7c948';
+                        ctx.textAlign = 'right';
+                        ctx.textBaseline = 'top';
+                        ctx.font = 'bold 14px "Courier New", monospace';
+                        ctx.fillText(label, x, y);
+                        ctx.restore();
+                    }
+                };
+            }
+
+            function computeAndPlot() {
+                const { L_uH, C_pF, R_ohms, V0, R_load } = getValues();
+
+                const L = L_uH * 1e-6;
+                const C = C_pF * 1e-12;
+                const R = R_ohms;
+
+                const omega0 = 1 / Math.sqrt(L * C);
+                const alpha = R / (2 * L);
+                const Q = (R > 0) ? (omega0 * L / R) : Infinity;
+                const tau = (alpha > 0) ? 1 / alpha : Infinity;
+
+                const P_avg_tank = 0.5 * C * V0 * V0;
+
+                let underdamped = false;
+                let omega_d = 0;
+                let fd = 0;
+                let VAR0 = 0;
+                let P_avg_load = 0;
+                let peakPower = 0;
+                let cyclesPerTau = 0;
+
+                let plotTime = [];
+                let voltage = [];
+                let varEnv = [];
+                let tankPowerInst = [];
+                let loadPowerInst = [];
+                let loadAvgLine = [];
+
+                let tEndPlot = 0;
+                const numPoints = 1200;
+
+                try {
+                    if (alpha < omega0 && omega0 > 0) {
+                        underdamped = true;
+                        omega_d = Math.sqrt(omega0 * omega0 - alpha * alpha);
+                        fd = omega_d / (2 * Math.PI);
+                        VAR0 = (V0 * V0) / (omega_d * L);
+                        cyclesPerTau = (tau > 0 && tau !== Infinity) ? fd * tau : 0;
+
+                        // Full decay: 5 time constants or 10 periods, capped at 1s
+                        const Td = 1 / fd;
+                        let decayTime = (alpha > 0) ? 5 / alpha : 10 * Td;
+                        let minCyclesTime = 10 * Td;
+                        tEndPlot = Math.min(1.0, Math.max(decayTime, minCyclesTime));
+
+                        if (alpha > 0) {
+                            const factor = (omega0 * omega0) / (2 * omega_d * omega_d);
+                            const integralTerm = (1 - Math.exp(-2 * alpha)) / (2 * alpha);
+                            P_avg_load = (V0 * V0 / R_load) * factor * integralTerm;
+                        } else {
+                            P_avg_load = (V0 * V0) / (2 * R_load);
+                        }
+                        peakPower = (V0 * V0) / R_load;
+
+                        const dt = tEndPlot / numPoints;
+                        for (let i = 0; i <= numPoints; i++) {
+                            const t = i * dt;
+                            plotTime.push(t * 1e6);
+                            const expTerm = Math.exp(-alpha * t);
+                            const cosTerm = Math.cos(omega_d * t);
+                            const sinTerm = Math.sin(omega_d * t);
+                            const v = V0 * expTerm * (cosTerm + (alpha / omega_d) * sinTerm);
+                            voltage.push(v);
+
+                            const varVal = (V0 * V0 / (omega_d * L)) * Math.exp(-2 * alpha * t);
+                            varEnv.push(varVal);
+
+                            const i_curr = -(V0 / (omega_d * L)) * expTerm * Math.sin(omega_d * t);
+                            const pTank = i_curr * i_curr * R;
+                            tankPowerInst.push(pTank);
+
+                            const pLoad = (v * v) / R_load;
+                            loadPowerInst.push(pLoad);
+                            loadAvgLine.push(P_avg_load);
+                        }
+
+                        raw.isUnderdamped = true;
+                        raw.freq = fd;
+                        raw.alpha = alpha;
+                        raw.tau = tau;
+                        raw.Q = Q;
+                        raw.VAR = VAR0;
+                        raw.avgTank = P_avg_tank;
+                        raw.avgLoad = P_avg_load;
+                        raw.peakLoad = peakPower;
+                        raw.forcedFreq = fd;
+                        raw.cyclesPerTau = cyclesPerTau;
+
+                        statusMsg.innerHTML =
+                            `<span class="ok">●</span> Underdamped · f<sub>d</sub> = ${(fd/1e6).toFixed(3)} MHz, τ = ${(tau*1e6).toFixed(2)} µs, cycles/τ = ${cyclesPerTau.toFixed(2)}`;
+
+                    } else {
+                        // Overdamped / critically damped
+                        underdamped = false;
+                        omega_d = 0;
+                        fd = 0;
+                        VAR0 = 0;
+                        cyclesPerTau = 0;
+                        peakPower = (V0 * V0) / R_load;
+
+                        const tEnd = (alpha > 0) ? Math.min(1.0, 6 / alpha) : 1e-6;
+                        const dt = tEnd / numPoints;
+                        let integralLoad = 0;
+                        let vPrev = 0;
+
+                        for (let i = 0; i <= numPoints; i++) {
+                            const t = i * dt;
+                            plotTime.push(t * 1e6);
+                            let v = 0;
+                            if (alpha === 0) {
+                                v = V0;
+                            } else {
+                                const beta = Math.sqrt(Math.max(alpha * alpha - omega0 * omega0, 0));
+                                if (beta > 0) {
+                                    const expTerm = Math.exp(-alpha * t);
+                                    const coshTerm = Math.cosh(beta * t);
+                                    const sinhTerm = Math.sinh(beta * t);
+                                    v = V0 * expTerm * (coshTerm + (alpha / beta) * sinhTerm);
+                                } else {
+                                    v = V0 * Math.exp(-alpha * t) * (1 + alpha * t);
+                                }
+                            }
+                            voltage.push(v);
+                            varEnv.push(0);
+                            tankPowerInst.push(0);
+
+                            const pLoad = (v * v) / R_load;
+                            loadPowerInst.push(pLoad);
+                            if (i > 0) {
+                                integralLoad += (pLoad + (vPrev * vPrev) / R_load) * 0.5 * dt;
+                            }
+                            vPrev = v;
+                        }
+                        P_avg_load = integralLoad;
+                        loadAvgLine = new Array(plotTime.length).fill(P_avg_load);
+
+                        raw.isUnderdamped = false;
+                        raw.freq = 0;
+                        raw.alpha = alpha;
+                        raw.tau = tau;
+                        raw.Q = Q;
+                        raw.VAR = 0;
+                        raw.avgTank = P_avg_tank;
+                        raw.avgLoad = P_avg_load;
+                        raw.peakLoad = peakPower;
+                        raw.forcedFreq = 0;
+                        raw.cyclesPerTau = 0;
+
+                        statusMsg.innerHTML = `<span class="warn">⚠</span> Overdamped / Critically damped · no oscillation. τ = ${(alpha>0)?(tau*1e6).toFixed(2):'∞'} µs`;
+                    }
+
+                    updateDisplay();
+
+                    // --- CHART 1 ---
+                    const tauPlugin1 = createTauPlugin('#f7c948');
+                    const datasets1 = [{
+                        label: 'Voltage v(t)',
+                        data: voltage,
+                        borderColor: '#6fe6d0',
+                        backgroundColor: 'rgba(0,255,200,0.02)',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.2,
+                        yAxisID: 'y',
+                    }, {
+                        label: 'VAR Envelope',
+                        data: varEnv,
+                        borderColor: '#ff8c5a',
+                        borderDash: [4, 4],
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.2,
+                        yAxisID: 'y1',
+                    }, {
+                        label: 'Tank Power (R)',
+                        data: tankPowerInst,
+                        borderColor: '#f7a84b',
+                        backgroundColor: 'rgba(247,168,75,0.05)',
+                        borderWidth: 1.2,
+                        pointRadius: 0,
+                        tension: 0.1,
+                        yAxisID: 'y1',
+                    }];
+
+                    if (chart1) { chart1.destroy();
+                        chart1 = null; }
+                    const ctx1 = document.getElementById('varChart').getContext('2d');
+                    chart1 = new Chart(ctx1, {
+                        type: 'line',
+                        data: { labels: plotTime, datasets: datasets1 },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            interaction: { mode: 'index', intersect: false },
+                            plugins: {
+                                legend: {
+                                    labels: { color: '#8fa0b9', font: { size: 9, family: 'Courier New' },
+                                        boxWidth: 10, padding: 8 }
+                                },
+                                tooltip: {
+                                    backgroundColor: '#0b0e14ee', titleColor: '#c8d6e5',
+                                    bodyColor: '#e8f0f8',
+                                    borderColor: '#2a3645', borderWidth: 1,
+                                    callbacks: {
+                                        label: function(context) {
+                                            let label = context.dataset.label || '';
+                                            let val = context.parsed.y;
+                                            if (label.includes('VAR')) return label + ': ' + val
+                                            .toFixed(4) + ' VAR';
+                                            if (label.includes('Voltage')) return label + ': ' + val
+                                                .toFixed(2) + ' V';
+                                            if (label.includes('Power')) return label + ': ' + val
+                                                .toExponential(4) + ' W';
+                                            return label + ': ' + val.toFixed(2);
+                                        }
+                                    }
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    type: 'linear',
+                                    title: { display: true, text: 'Time (µs)', color: '#6a7f9a',
+                                        font: { size: 9 } },
+                                    grid: { color: '#1a2533' },
+                                    ticks: { color: '#6a7f9a', maxTicksLimit: 8 }
+                                },
+                                y: {
+                                    type: 'linear', display: true, position: 'left',
+                                    title: { display: true, text: 'Voltage (V)', color: '#6a7f9a',
+                                        font: { size: 9 } },
+                                    grid: { color: '#1a2533' }, ticks: { color: '#6a7f9a' }
+                                },
+                                y1: {
+                                    type: 'linear', display: true, position: 'right',
+                                    title: { display: true, text: 'VAR / Power', color: '#6a7f9a',
+                                        font: { size: 9 } },
+                                    grid: { drawOnChartArea: false }, ticks: { color: '#6a7f9a' }
+                                }
+                            },
+                            elements: { line: { borderJoinStyle: 'round' } }
+                        },
+                        plugins: [tauPlugin1]
+                    });
+
+                    // --- CHART 2 ---
+                    const tauPlugin2 = createTauPlugin('#f7a84b');
+                    const datasets2 = [{
+                        label: 'Instantaneous Load Power',
+                        data: loadPowerInst,
+                        borderColor: '#f7a84b',
+                        backgroundColor: 'rgba(247,168,75,0.03)',
+                        borderWidth: 1.2,
+                        pointRadius: 0,
+                        tension: 0.1,
+                        yAxisID: 'y',
+                    }, {
+                        label: 'Avg Power (1s period)',
+                        data: loadAvgLine,
+                        borderColor: '#f7c948',
+                        borderDash: [6, 5],
+                        borderWidth: 2.5,
+                        pointRadius: 0,
+                        tension: 0,
+                        yAxisID: 'y',
+                        fill: false,
+                    }];
+
+                    if (chart2) { chart2.destroy();
+                        chart2 = null; }
+                    const ctx2 = document.getElementById('powerChart').getContext('2d');
+                    chart2 = new Chart(ctx2, {
+                        type: 'line',
+                        data: { labels: plotTime, datasets: datasets2 },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            interaction: { mode: 'index', intersect: false },
+                            plugins: {
+                                legend: {
+                                    labels: { color: '#8fa0b9', font: { size: 9, family: 'Courier New' },
+                                        boxWidth: 10, padding: 8 }
+                                },
+                                tooltip: {
+                                    backgroundColor: '#0b0e14ee', titleColor: '#c8d6e5',
+                                    bodyColor: '#e8f0f8',
+                                    borderColor: '#2a3645', borderWidth: 1,
+                                    callbacks: {
+                                        label: function(context) {
+                                            let label = context.dataset.label || '';
+                                            let val = context.parsed.y;
+                                            return label + ': ' + val.toExponential(4) + ' W';
+                                        }
+                                    }
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    type: 'linear',
+                                    title: { display: true, text: 'Time (µs)', color: '#6a7f9a',
+                                        font: { size: 9 } },
+                                    grid: { color: '#1a2533' },
+                                    ticks: { color: '#6a7f9a', maxTicksLimit: 8 }
+                                },
+                                y: {
+                                    type: 'linear', display: true, position: 'left',
+                                    title: { display: true, text: 'Power (W)', color: '#6a7f9a',
+                                        font: { size: 9 } },
+                                    grid: { color: '#1a2533' }, ticks: { color: '#6a7f9a' },
+                                    beginAtZero: true,
+                                }
+                            },
+                            elements: { line: { borderJoinStyle: 'round' } }
+                        },
+                        plugins: [tauPlugin2]
+                    });
+
+                } catch (err) {
+                    console.error('Chart error:', err);
+                    document.getElementById('chartError').style.display = 'block';
+                    document.getElementById('chartError').textContent = '⚠️ Rendering error: ' + err.message;
+                }
+            }
+
+            // Event listeners
+            [lSlider, cSlider, rSlider, vSlider, rLoadSlider].forEach(slider => {
+                slider.addEventListener('input', computeAndPlot);
+            });
+            sciToggle.addEventListener('change', () => {
+                updateDisplay();
+                computeAndPlot(); // redraw charts to update labels
+            });
+
+            setTimeout(computeAndPlot, 100);
+            window.addEventListener('resize', () => {
+                if (chart1) chart1.resize();
+                if (chart2) chart2.resize();
+            });
+
+        })();
+    </script>
+
+</body>
+</html>
